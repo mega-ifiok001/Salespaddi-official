@@ -1,72 +1,76 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { stripe } from '@/lib/stripe';
 import { prismaClient } from '@/lib/prismaClient';
+import { onAuthenticateUser } from '@/actions/auth';
+import { STRIPE_OAUTH_STATE_COOKIE } from '@/lib/stripe/util';
+
+type Outcome = 'connected' | 'denied' | 'error' | 'invalid_state' | 'in_use';
+
+const backToSettings = (request: NextRequest, outcome: Outcome) => {
+  const url = new URL('/settings', request.url);
+  url.searchParams.set('stripe', outcome);
+  const response = NextResponse.redirect(url);
+  // The nonce is single-use whatever happens.
+  response.cookies.delete(STRIPE_OAUTH_STATE_COOKIE);
+  return response;
+};
 
 export async function GET(request: NextRequest) {
   try {
-    const searchParams = request.nextUrl.searchParams;
-    const code = searchParams.get('code');
-    const state = searchParams.get('state');
+    const params = request.nextUrl.searchParams;
+    const code = params.get('code');
+    const state = params.get('state');
 
-    if (!code || !state) {
-      console.log('Missing required parameters', { code, state });
-      return NextResponse.redirect(
-        new URL(
-          `/settings?success=false&message=Missing+required+parameters`,
-          request.url,
-        ), 
-      );
+    if (params.get('error')) {
+      return backToSettings(request, 'denied');
     }
 
-    console.log('Processing Stripe Connect callback', { code, stateId: state });
-
-    try {
-      const response = await stripe.oauth.token({
-        grant_type: 'authorization_code',
-        code,
-      });
-
-      if (!response.stripe_user_id) {
-        throw new Error('Stripe user ID not found in response');
-      }
-
-      await prismaClient.user.update({
-        where: { id: state },
-        data: {
-          stripeConnectId: response.stripe_user_id,
-          subscription: true,
-        },
-      });
-
-      console.log('Stripe Connect successful', {
-        userId: state,
-        stripeUserId: response.stripe_user_id,
-      });
-
-      return NextResponse.redirect(
-        new URL(
-          `/settings?success=true&message=Stripe+Connect+successful`,
-          request.url,
-        ),
-      );
-    } catch (stripeError) {
-      console.error('Error during Stripe OAuth token exchange:', stripeError);
-      return NextResponse.redirect(
-        new URL(
-          `/settings?success=false&message=${encodeURIComponent(
-            (stripeError as Error).message,
-          )}`,
-          request.url,
-        ),
-      );
+    // /api is a public route in middleware, so authenticate here.
+    const auth = await onAuthenticateUser();
+    if (!auth?.user) {
+      return NextResponse.redirect(new URL('/sign-in', request.url));
     }
+
+    // CSRF protection: the state must be the nonce we issued to THIS user.
+    const cookieValue = request.cookies.get(STRIPE_OAUTH_STATE_COOKIE)?.value;
+    const [cookieUserId, cookieNonce] = (cookieValue ?? '').split(':');
+    if (
+      !code ||
+      !state ||
+      !cookieNonce ||
+      cookieNonce !== state ||
+      cookieUserId !== auth.user.id
+    ) {
+      return backToSettings(request, 'invalid_state');
+    }
+
+    const response = await stripe.oauth.token({
+      grant_type: 'authorization_code',
+      code,
+    });
+
+    const stripeUserId = response.stripe_user_id;
+    if (!stripeUserId) {
+      throw new Error('Stripe user ID not found in response');
+    }
+
+    // One Stripe account must not be linked to two different hosts.
+    const inUse = await prismaClient.user.findFirst({
+      where: { stripeConnectId: stripeUserId, NOT: { id: auth.user.id } },
+      select: { id: true },
+    });
+    if (inUse) {
+      return backToSettings(request, 'in_use');
+    }
+
+    await prismaClient.user.update({
+      where: { id: auth.user.id },
+      data: { stripeConnectId: stripeUserId, subscription: true },
+    });
+
+    return backToSettings(request, 'connected');
   } catch (error: unknown) {
     console.error('Error in Stripe Connect callback:', error);
-    return NextResponse.redirect(
-      new URL(
-        `/settings?success=false&message=An+unexpected+error+occurred`,
-        request.url,
-      ),
-    );
+    return backToSettings(request, 'error');
   }
 }

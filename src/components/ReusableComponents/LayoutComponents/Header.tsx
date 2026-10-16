@@ -8,15 +8,16 @@ import { User } from '@prisma/client';
 import CreateWebinarButton from '../CreateWebinarButton';
 import { Plus } from 'lucide-react';
 import { toast } from 'sonner';
-import { ClientProduct } from '@/lib/type';
-import { Assistant } from '@vapi-ai/server-sdk/api';
+import { ClientProduct, VapiAssistant } from '@/lib/type';
 import ProductDialog from '@/app/(protectedRoutes)/products/_components/ProductDialog';
 import Link from 'next/link';
+import ThemeToggle from './ThemeToggle';
+import NotificationBell from './NotificationBell';
 
 type Props = {
   user: User;
   stripeProducts: ClientProduct[] | [];
-  assistants: Assistant[] | [];
+  assistants: VapiAssistant[] | [];
 };
 
 const Header = ({ user, stripeProducts, assistants }: Props) => {
@@ -70,6 +71,8 @@ const Header = ({ user, stripeProducts, assistants }: Props) => {
         </div>
       )}
       <div className="flex gap-2 sm:gap-3 items-center flex-wrap">
+        <ThemeToggle />
+        <NotificationBell />
         {isStripeConnected ? (
           <Button
             className={`rounded-xl flex gap-2 items-center hover:cursor-pointer px-2 py-1

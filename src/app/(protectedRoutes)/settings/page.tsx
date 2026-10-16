@@ -6,6 +6,7 @@ import { LucideDollarSign, LucidePackage, LucideVideo } from 'lucide-react';
 import { redirect } from 'next/navigation';
 import React from 'react';
 import { StripeConnectCard } from './_components/StripeConnectCard';
+import { getStripeMode } from '@/lib/stripe/mode';
 import { AccountSettingsCard } from './_components/AccountSettingsCard';
 import { CompactDashboardCard } from './_components/CompactDashboardCard';
 
@@ -17,6 +18,10 @@ const page = async () => {
   }
 
   const isConnected = !!user.stripeConnectId;
+  const stripeMode = getStripeMode(user.stripeConnectId);
+  const connectConfigured = Boolean(
+    process.env.NEXT_PUBLIC_STRIPE_CLIENT_ID && process.env.STRIPE_SECRET_KEY,
+  );
 
   const [totalWebinars, totalProducts, revenueCount] = await Promise.all([
     countWebinars(user.id),
@@ -34,7 +39,10 @@ const page = async () => {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <StripeConnectCard isConnected={isConnected} userId={user.id} />
+        <StripeConnectCard
+          mode={stripeMode}
+          connectConfigured={connectConfigured}
+        />
 
         <AccountSettingsCard user={user} />
 

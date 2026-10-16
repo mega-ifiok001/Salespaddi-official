@@ -4,6 +4,7 @@ import { prismaClient } from '@/lib/prismaClient';
 import { AttendanceData } from '@/lib/type';
 import { AttendedTypeEnum, CtaTypeEnum, CallStatusEnum } from '@prisma/client';
 import { revalidatePath } from 'next/cache';
+import { sendRegistrationConfirmation } from '@/lib/email/send';
 
 export const getWebinarAttendence = async (
   webinarId: string,
@@ -156,6 +157,7 @@ export const registerAttendee = async ({
 
     const webinar = await prismaClient.webinar.findUnique({
       where: { id: webinarId },
+      include: { presenter: true },
     });
     if (!webinar) {
       return {
@@ -206,7 +208,19 @@ export const registerAttendee = async ({
       },
     });
 
-    revalidatePath(`/${webinarId}`);
+    revalidatePath(`/live-webinar/${webinarId}`);
+
+    // Best-effort confirmation email: never blocks or fails registration,
+    // and is skipped automatically when RESEND_API_KEY is not set.
+    await sendRegistrationConfirmation(
+      {
+        id: webinar.id,
+        title: webinar.title,
+        startTime: webinar.startTime,
+        hostName: webinar.presenter.name,
+      },
+      { name: attendee.name, email: attendee.email },
+    );
 
     return {
       success: true,

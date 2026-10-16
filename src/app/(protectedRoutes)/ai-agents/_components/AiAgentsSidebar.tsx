@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useAiAgentStore } from '@/store/useAiAgentStore';
-import { Assistant } from '@vapi-ai/server-sdk/api';
+import { VapiAssistant } from '@/lib/type';
 import { Plus, Search } from 'lucide-react';
 import React, { useState } from 'react';
 import CreateAssistantModel from './CreateAssistantModel';
@@ -17,7 +17,7 @@ import {
 } from '@/components/ui/hover-card';
 
 type Props = {
-  aiAgents: Assistant[] | [];
+  aiAgents: VapiAssistant[] | [];
   user: User | null;
 };
 
@@ -64,6 +64,12 @@ const AiAgentsSidebar = ({ aiAgents, user }: Props) => {
         </div>
       </div>
       <ScrollArea className="mt-4 overflow-auto">
+        {aiAgents.length === 0 && (
+          <p className="px-4 py-6 text-sm text-muted-foreground text-center">
+            No AI agents yet. Click &quot;Create Assistant&quot; to add your
+            first one.
+          </p>
+        )}
         {aiAgents.map((aiAgent) => (
           <div
             className={`p-4 ${

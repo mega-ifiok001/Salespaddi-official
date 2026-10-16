@@ -546,7 +546,7 @@ const AutoConnectCall = ({
             open={purchaseDialog}
             onOpenChange={setPurchaseDialog}
             product={product}
-            userId={webinar.presenterId}
+            userId={userId}
             webinarId={webinar.id}
           />
         )}

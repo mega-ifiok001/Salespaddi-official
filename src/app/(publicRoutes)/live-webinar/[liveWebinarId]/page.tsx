@@ -2,6 +2,7 @@ import { onAuthenticateUser } from '@/actions/auth';
 import { getWebinarById } from '@/actions/webinar';
 import React from 'react';
 import RenderWebinar from './_components/RenderWebinar';
+import CheckoutReturnHandler from './_components/Common/CheckoutReturnHandler';
 import { WebinarWithPresenter } from '@/lib/type';
 import { findOneProduct } from '@/actions/product';
 
@@ -39,6 +40,7 @@ const page = async ({ params, searchParams }: Props) => {
 
   return (
     <div className="w-full h-screen ">
+      <CheckoutReturnHandler webinarId={liveWebinarId} />
       <RenderWebinar
         error={error}
         user={checkUser.user || null}

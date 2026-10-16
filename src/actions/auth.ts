@@ -3,7 +3,7 @@
 import { clerkClient, currentUser } from '@clerk/nextjs/server';
 import { prismaClient } from '@/lib/prismaClient';
 import { revalidatePath } from 'next/cache';
-import { addStripeId } from './stripe';
+import { addStripeId } from '@/lib/stripe/demoAccount';
 
 export async function onAuthenticateUser() {
   try {

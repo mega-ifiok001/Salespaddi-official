@@ -63,6 +63,11 @@ const LandingHome = ({  }: Props) => {
                 START FREE TRIAL <ArrowRight size={20} className="group-hover:translate-x-1 transition-transform" />
               </button>
             </Link>
+            <Link href="/demo">
+              <button className="px-8 py-4 bg-white/5 hover:bg-white/10 border border-white/15 text-white font-semibold rounded-xl flex items-center gap-3 transition-all duration-300 active:scale-95">
+                <Video size={20} /> VIEW LIVE DEMO
+              </button>
+            </Link>
           </motion.div>
         </div>
 

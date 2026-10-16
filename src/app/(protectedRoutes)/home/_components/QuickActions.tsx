@@ -1,9 +1,7 @@
-// src/app/dashboard/components/QuickActions.tsx
+// src/app/(protectedRoutes)/home/_components/QuickActions.tsx
 import React from 'react';
 import { ShoppingBag, PenTool, ArrowRight } from 'lucide-react';
 import Link from 'next/link';
-// IMPORT: The data fetching functions
-import { getProductCount, getWebinarCount } from '../../../../actions/dashboard';
 
 interface QuickActionCardProps {
   icon: React.ReactNode;
@@ -16,7 +14,6 @@ interface QuickActionCardProps {
 
 /**
  * Presentational component for displaying a single quick action card.
- * Proper destructuring matches actual usage and interface.
  */
 const QuickActionCard: React.FC<QuickActionCardProps> = ({ icon, count, label, description, link, theme }) => {
   const isSage = theme === 'sage';
@@ -37,7 +34,6 @@ const QuickActionCard: React.FC<QuickActionCardProps> = ({ icon, count, label, d
 
       <div className="space-y-1">
         <h3 className="text-xl font-bold tracking-tight text-white leading-tight">
-          {/* Main title dynamic count */}
           <span className={`${themeClass} tabular-nums`}>{count} </span>{label}
         </h3>
         <p className="text-xs text-charcoal-light max-w-xs">{description}</p>
@@ -53,22 +49,20 @@ const QuickActionCard: React.FC<QuickActionCardProps> = ({ icon, count, label, d
 };
 
 /**
- * Container Server Component responsible for fetching real data from Prisma.
+ * Container component receiving real counts from the dashboard page.
  */
-export default async function QuickActions() {
-  // FETCH: Execute database queries on the server.
-  // Using Promise.all allows them to run in parallel, which is faster.
-  const [productCount, webinarCount] = await Promise.all([
-    getProductCount(),
-    getWebinarCount(),
-  ]);
-
+export default function QuickActions({
+  productCount,
+  webinarCount,
+}: {
+  productCount: number;
+  webinarCount: number;
+}) {
   return (
     <div className="space-y-6 lg:space-y-8">
       <div className="space-y-6">
         <QuickActionCard
           icon={<ShoppingBag />}
-          // DATA: Passing real database count
           count={productCount}
           label="Products"
           description="Create products and attach them to your webinars"
@@ -77,7 +71,6 @@ export default async function QuickActions() {
         />
         <QuickActionCard
           icon={<PenTool />}
-          // DATA: Passing real database count
           count={webinarCount}
           label="Webinars"
           description="Host webinars and boost your business like never before"

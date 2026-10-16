@@ -2,6 +2,8 @@
 
 import { prismaClient } from '@/lib/prismaClient';
 import { ClientProduct } from '@/lib/type';
+import { createNotification } from '@/actions/notifications';
+import { getStripeMode } from '@/lib/stripe/mode';
 import {
   Product,
   CurrencyEnum,
@@ -56,6 +58,14 @@ export const createProduct = async (
         ownerId: data.ownerId,
         updatedAt: new Date(),
       },
+    });
+
+    await createNotification({
+      userId: data.ownerId,
+      type: 'PRODUCT_CREATED',
+      title: 'Product created',
+      message: `"${data.name}" is ready to attach to a webinar.`,
+      link: '/products',
     });
 
     return {
@@ -221,11 +231,34 @@ export const buyProduct = async (
       };
     }
 
+    const webinar = await prismaClient.webinar.findUnique({
+      where: { id: webinarId },
+      select: {
+        presenterId: true,
+        title: true,
+        priceId: true,
+        presenter: { select: { stripeConnectId: true } },
+      },
+    });
+    if (!webinar) {
+      return { success: false, message: 'Webinar not found.' };
+    }
+
+    // The demo purchase only exists for hosts on a demo Stripe account.
+    // Real accounts must pay through Stripe Checkout, otherwise anyone could
+    // inflate a real host's sales without paying.
+    if (getStripeMode(webinar.presenter.stripeConnectId) === 'live') {
+      return {
+        success: false,
+        message: 'Please use secure checkout to complete this purchase.',
+      };
+    }
+
     const product = await prismaClient.product.findUnique({
       where: { id: productId },
     });
 
-    if (!product) {
+    if (!product || product.id !== webinar.priceId) {
       return { success: false, message: 'Product not found.' };
     }
 
@@ -236,6 +269,18 @@ export const buyProduct = async (
     if (!attendee) {
       console.error(`Attendee not found with ID: ${userId}`);
       return { success: false, message: 'Attendee not found.' };
+    }
+
+    const existing = await prismaClient.attendance.findUnique({
+      where: {
+        attendeeId_webinarId: { attendeeId: attendee.id, webinarId },
+      },
+      select: { attendedType: true },
+    });
+
+    // Count each attendee once per webinar, like the real payment path.
+    if (existing?.attendedType === AttendedTypeEnum.CONVERTED) {
+      return { success: true, message: 'Demo purchase already recorded.' };
     }
 
     await prismaClient.attendance.upsert({
@@ -266,7 +311,15 @@ export const buyProduct = async (
       },
     });
 
-    return { success: true, message: 'Purchase intent recorded.' };
+    await createNotification({
+      userId: webinar.presenterId,
+      type: 'CONVERSION',
+      title: 'New demo conversion',
+      message: `${attendee.name} completed a demo purchase of "${product.name}" from "${webinar.title}".`,
+      link: `/webinars/${webinarId}/pipeline`,
+    });
+
+    return { success: true, message: 'Demo purchase recorded (no payment taken).' };
   } catch (error: unknown) {
     console.error('Error recording purchase intent:', error);
     return { success: false, message: 'Failed to record purchase intent.' };

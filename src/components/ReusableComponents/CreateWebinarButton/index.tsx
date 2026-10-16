@@ -14,12 +14,11 @@ import BasicInfoStep from './BasicInfoStep';
 import CTAStep from './CTAStep';
 import AdditionalInformation from './AdditionalInformation';
 import SucessStep from './SucessStep';
-import { ClientProduct } from '@/lib/type';
-import { Assistant } from '@vapi-ai/server-sdk/api';
+import { ClientProduct, VapiAssistant } from '@/lib/type';
 
 type Props = {
   stripeProducts: ClientProduct[] | [];
-  assistants: Assistant[] | [];
+  assistants: VapiAssistant[] | [];
 };
 
 const CreateWebinarButton = ({ stripeProducts, assistants }: Props) => {

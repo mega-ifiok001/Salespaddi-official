@@ -12,6 +12,8 @@ import {
 import { redirect } from 'next/navigation';
 import React from 'react';
 import WebinarCard from './_components/WebinarCard';
+import ReplaySyncButton from './_components/ReplaySyncButton';
+import EmptyState from '@/components/ReusableComponents/EmptyState';
 import { Webinar, WebinarStatusEnum } from '@prisma/client';
 import { getProductsByOwnerId } from '@/actions/product';
 import { ClientProduct } from '@/lib/type';
@@ -117,6 +119,8 @@ const page = async ({ searchParams }: Props) => {
     filterWebinars(serverWebinars, 'ended'),
     'ended',
   );
+  // Replays = ended webinars that have (or should have) a recording.
+  const replayWebinars = endedWebinars;
   const webinars = sortWebinars(serverWebinars, 'all');
 
   const products = await getProductsByOwnerId(checkUser.user?.id);
@@ -168,6 +172,9 @@ const page = async ({ searchParams }: Props) => {
           <TabsTrigger value="ended" className="bg-secondary px-6 py-4">
             Ended
           </TabsTrigger>
+          <TabsTrigger value="replays" className="bg-secondary px-6 py-4">
+            Replays
+          </TabsTrigger>
         </TabsList>
       </PageHeader>
 
@@ -194,12 +201,11 @@ const page = async ({ searchParams }: Props) => {
             />
           ))
         ) : (
-          <div
-            className="w-full h=[200px] flex justify-center items-center
-            text-muted-foreground font-semibold text-2xl col-span-12"
-          >
-            No Webinar Found
-          </div>
+          <EmptyState
+            icon={<WebcamIcon className="h-6 w-6" />}
+            title="No webinars yet"
+            description="Create your first webinar from the + Webinar button above. It will show up here once it's scheduled."
+          />
         )}
       </TabsContent>
 
@@ -218,9 +224,11 @@ const page = async ({ searchParams }: Props) => {
             />
           ))
         ) : (
-          <div className="w-full h-[200px] flex justify-center items-center text-primary font-semibold text-2xl col-span-12">
-            No Upcoming Webinars
-          </div>
+          <EmptyState
+            icon={<WebcamIcon className="h-6 w-6" />}
+            title="No upcoming webinars"
+            description="Schedule a webinar and it will appear here until it starts."
+          />
         )}
       </TabsContent>
 
@@ -239,9 +247,49 @@ const page = async ({ searchParams }: Props) => {
             />
           ))
         ) : (
-          <div className="w-full h-[200px] flex justify-center items-center text-primary font-semibold text-2xl col-span-12">
-            No Ended Webinars
+          <EmptyState
+            icon={<Layers className="h-6 w-6" />}
+            title="No ended webinars"
+            description="Webinars you've finished hosting will be listed here."
+          />
+        )}
+      </TabsContent>
+
+      <TabsContent value="replays" className="w-full flex flex-col gap-6">
+        {replayWebinars?.length > 0 ? (
+          <div className="w-full grid grid-cols-1 sm:grid-cols-3 xl:grid-cols-4 gap-x-6 gap-y-10">
+            {replayWebinars.map((webinar: Webinar) => (
+              <div key={webinar.id} className="flex flex-col gap-3">
+                <WebinarCard
+                  webinar={webinar}
+                  webinarStatus={0}
+                  products={productsForClient}
+                  assistants={allAgents?.data || []}
+                />
+                <div className="flex items-center justify-between gap-2 px-1">
+                  {webinar.recordingUrl ? (
+                    <a
+                      href={`/live-webinar/${webinar.id}`}
+                      className="text-sm font-semibold text-sage hover:underline"
+                    >
+                      ▶ Watch Replay
+                    </a>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">
+                      Recording not synced yet
+                    </span>
+                  )}
+                  <ReplaySyncButton webinarId={webinar.id} />
+                </div>
+              </div>
+            ))}
           </div>
+        ) : (
+          <EmptyState
+            icon={<Layers className="h-6 w-6" />}
+            title="No replays yet"
+            description="End a webinar and its recording will appear here as a replay."
+          />
         )}
       </TabsContent>
     </Tabs>

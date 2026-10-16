@@ -31,8 +31,10 @@ const Navbar = ({ user }: Props) => {
           </Link>
           
           <div className="hidden md:flex items-center gap-8 text-xs font-medium tracking-wider text-[#E7E5E4]/60">
-            <Link href="#features" className="hover:text-[#75a38d] transition-colors uppercase">Platform</Link>
-            <Link href="#engine" className="hover:text-[#75a38d] transition-colors uppercase">Intelligence</Link>
+            <Link href="/#features" className="hover:text-[#75a38d] transition-colors uppercase">Platform</Link>
+            <Link href="/demo" className="hover:text-[#75a38d] transition-colors uppercase">Demo</Link>
+            <Link href="/pricing" className="hover:text-[#75a38d] transition-colors uppercase">Pricing</Link>
+            <Link href="/#faq" className="hover:text-[#75a38d] transition-colors uppercase">FAQ</Link>
             <Link href={user ? "/home" : "/sign-in"}>
               <button className="px-6 py-2.5 rounded-xl bg-[#75a38d]/10 border border-[#75a38d]/20 hover:bg-[#75a38d]/20 hover:border-[#75a38d]/40 transition-all text-[#75a38d] font-semibold text-xs uppercase tracking-wider">
                 {user ? 'Dashboard' : 'Login'}

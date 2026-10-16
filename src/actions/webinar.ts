@@ -6,6 +6,7 @@ import { onAuthenticateUser } from './auth';
 import { prismaClient } from '@/lib/prismaClient';
 import { CtaTypeEnum } from '@prisma/client';
 import { revalidatePath } from 'next/cache';
+import { createNotification } from './notifications';
 
 type WebinarData = {
   title: string;
@@ -60,7 +61,7 @@ export const createWebinar = async (formData: WebinarFormState) => {
     console.log('Form Data', formData, presenterId);
 
     if (formData.cta.ctaType === 'BOOK_A_CALL') {
-      if (user.user.bookACallWebinarsLimit <= 0) {
+      if ((user.user?.bookACallWebinarsLimit ?? 0) <= 0) {
         return {
           status: 400,
           message:
@@ -136,12 +137,20 @@ export const createWebinar = async (formData: WebinarFormState) => {
       return webinar;
     });
 
+    await createNotification({
+      userId: presenterId!,
+      type: 'WEBINAR_CREATED',
+      title: 'Webinar created',
+      message: `"${result.title}" is scheduled.`,
+      link: '/webinars',
+    });
+
     revalidatePath('/');
     return {
       status: 200,
       message: 'Webinar created successfully',
       webinarId: result.id,
-      webinarLink: `/webinar/${result.id}`,
+      webinarLink: `/live-webinar/${result.id}`,
     };
   } catch (error) {
     console.error('Error creating webinar:', error);
@@ -274,13 +283,13 @@ export const updateWebinar = async (
     });
 
     revalidatePath('/');
-    revalidatePath(`/webinar/${webinarId}`);
+    revalidatePath(`/live-webinar/${webinarId}`);
 
     return {
       status: 200,
       message: 'Webinar updated successfully',
       webinarId: result.id,
-      webinarLink: `/webinar/${result.id}`,
+      webinarLink: `/live-webinar/${result.id}`,
       data: result,
     };
   } catch (error) {

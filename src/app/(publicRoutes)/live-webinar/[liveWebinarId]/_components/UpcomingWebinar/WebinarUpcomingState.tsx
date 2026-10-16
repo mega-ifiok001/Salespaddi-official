@@ -3,6 +3,7 @@
 import { Webinar, User, WebinarStatusEnum } from '@prisma/client';
 import React, { useEffect, useState } from 'react';
 import CountdownTimer from './CountdownTimer';
+import AddToCalendar from './AddToCalendar';
 import Image from 'next/image';
 import WaitListComponent from './WaitListComponent';
 import { Button } from '@/components/ui/button';
@@ -150,6 +151,18 @@ const WebinarUpcomingState = ({ webinar, currentUser }: Props) => {
             {format(new Date(webinar.startTime), 'hh:mm a')}
           </Button>
         </div>
+        {(webinar.webinarStatus === WebinarStatusEnum.SCHEDULED ||
+          webinar.webinarStatus === WebinarStatusEnum.WAITING_ROOM) && (
+          <AddToCalendar
+            event={{
+              id: webinar.id,
+              title: webinar.title,
+              description: webinar.description,
+              startTime: webinar.startTime,
+              durationMinutes: webinar.duration,
+            }}
+          />
+        )}
       </div>
     </div>
   );

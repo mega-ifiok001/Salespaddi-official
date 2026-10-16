@@ -15,15 +15,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { ClientProduct } from '@/lib/type';
-import { Assistant } from '@vapi-ai/server-sdk/api';
+import { ClientProduct, VapiAssistant } from '@/lib/type';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { redirect } from 'next/navigation';
 
 type Props = {
   stripeProducts: ClientProduct[] | [];
-  assistants: Assistant[] | [];
+  assistants: VapiAssistant[] | [];
   isModelOpen: boolean;
   setIsModelOpen: (isModelOpen: boolean) => void;
 };
@@ -138,7 +137,7 @@ const CTAStep = ({
           <TabsList className="w-full">
             <TabsTrigger
               value={CtaTypeEnum.BOOK_A_CALL}
-              className="w-1/2 date-[state=active]:!bg-background/50"
+              className="w-1/2 data-[state=active]:!bg-background/50"
               onClick={() => handleSelectCTAType(CtaTypeEnum.BOOK_A_CALL)}
             >
               Book a Call

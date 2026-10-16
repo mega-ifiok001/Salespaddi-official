@@ -5,6 +5,7 @@ import ModelSelection from './_components/ModelSelection';
 import { onAuthenticateUser } from '@/actions/auth';
 import { redirect } from 'next/navigation';
 import JwtExpiryHandler from './_components/JwtExpiryHandler';
+import VapiTestDriveSandbox from './_components/VapiTestDriveSandbox';
 
 const page = async () => {
   const allAgents = await getAllAssistants();
@@ -25,6 +26,9 @@ const page = async () => {
         />
         <div className="flex-1 flex flex-col">
           <ModelSelection />
+          {(allAgents?.data?.length ?? 0) > 0 && (
+            <VapiTestDriveSandbox assistant={allAgents?.data?.[0] ?? null} />
+          )}
         </div>
       </div>
     </JwtExpiryHandler>

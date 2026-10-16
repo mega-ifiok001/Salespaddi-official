@@ -24,14 +24,13 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import EditWebinarDialog from './EditWebinarDialog';
-import { ClientProduct } from '@/lib/type';
-import { Assistant } from '@vapi-ai/server-sdk/api';
+import { ClientProduct, VapiAssistant } from '@/lib/type';
 
 type Props = {
   webinar: Webinar;
   webinarStatus: number;
   products: ClientProduct[] | [];
-  assistants: Assistant[] | [];
+  assistants: VapiAssistant[] | [];
 };
 
 const WebinarCard = ({

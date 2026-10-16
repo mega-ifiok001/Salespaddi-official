@@ -1,9 +1,9 @@
-import { Assistant } from '@vapi-ai/server-sdk/api';
+import { VapiAssistant } from '@/lib/type';
 import { create } from 'zustand';
 
 type AiAgentStore = {
-  assistant: Assistant | null;
-  setAssistant: (assistant: Assistant) => void;
+  assistant: VapiAssistant | null;
+  setAssistant: (assistant: VapiAssistant) => void;
   clearAiAssistant: () => void;
 };
 

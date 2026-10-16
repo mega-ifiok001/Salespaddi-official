@@ -5,7 +5,15 @@ import React, { useState } from 'react';
 import Image from 'next/image';
 import { format } from 'date-fns';
 import { User } from '@prisma/client';
-import { Edit, Loader2, MoreVertical, RefreshCw, Trash2 } from 'lucide-react';
+import {
+  Edit,
+  Loader2,
+  MoreVertical,
+  Package,
+  RefreshCw,
+  Trash2,
+} from 'lucide-react';
+import EmptyState from '@/components/ReusableComponents/EmptyState';
 import ProductDialog from '../_components/ProductDialog';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
@@ -227,9 +235,11 @@ const ProductPage = ({ user, products }: Props) => {
           ))}
       </div>
       {displayedProducts.length <= 0 && (
-        <div className="h-full w-full flex justify-center text-muted-foreground text-xl sm:text-3xl">
-          No Products Available
-        </div>
+        <EmptyState
+          icon={<Package className="h-6 w-6" />}
+          title="No products yet"
+          description="Products are what attendees buy during your webinar. Use the + Product button above to add your first one."
+        />
       )}
       {openDialog && (
         <ProductDialog

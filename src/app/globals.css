@@ -45,6 +45,22 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  /* Brand tokens (SalesPaddi) */
+  --color-sage: var(--brand-sage);
+  --color-sage-light: var(--brand-sage-light);
+  --color-charcoal: var(--brand-charcoal);
+  --color-charcoal-light: var(--brand-charcoal-light);
+  --color-charcoal-lighter: var(--brand-charcoal-lighter);
+  --color-orange: var(--brand-orange);
+  /* Brand raw tokens (also exposed for direct use) */
+  --brand-sage: #4a7c66;
+  --brand-sage-light: #e7f0ec;
+  --brand-charcoal: #14211b;
+  --brand-charcoal-light: #6b7280;
+  --brand-charcoal-lighter: #e5e7eb;
+  --brand-orange: #ea580c;
+  --brand-theme-bg: #4a7c66;
+  --brand-theme-bg-light: #f4f6f5;
 }
 
 :root {
@@ -83,6 +99,16 @@
   --accent-primary:oklch(0.72 0.1723 303.07);
   --accent-secondary:oklch(0.56 0.2726 294.48);
   --accent-foreground: oklch(0.21 0.0059 285.89);
+
+  /* Brand colors — light theme */
+  --brand-sage: #4a7c66;
+  --brand-sage-light: #e7f0ec;
+  --brand-charcoal: #14211b;
+  --brand-charcoal-light: #6b7280;
+  --brand-charcoal-lighter: #e5e7eb;
+  --brand-orange: #ea580c;
+  --brand-theme-bg: #4a7c66;
+  --brand-theme-bg-light: #f4f6f5;
 }
 
 .dark {
@@ -120,6 +146,16 @@
   --accent-primary:oklch(0.66 0.1972 300.41);
   --accent-secondary:oklch(0.56 0.2726 294.48);
   --accent-foreground: oklch(0.99 0 0);
+
+  /* Brand colors — dark theme */
+  --brand-sage: #75a38d;
+  --brand-sage-light: #24443a;
+  --brand-charcoal: #14211b;
+  --brand-charcoal-light: rgba(231, 229, 228, 0.68);
+  --brand-charcoal-lighter: #2a3831;
+  --brand-orange: #f97316;
+  --brand-theme-bg: #2e5546;
+  --brand-theme-bg-light: rgba(255, 255, 255, 0.05);
 }
 
 @layer base {
@@ -236,5 +272,55 @@
   .call-controls button {
     padding: 8px;
   }
+}
+
+/* ============ SalesPaddi custom utilities ============ */
+
+/* Selected / active surface (sage-tinted) */
+.themeBg {
+  background-color: var(--brand-theme-bg);
+}
+
+/* Light panel surface (cards, config panels) */
+.themeBgLight {
+  background-color: var(--brand-theme-bg-light);
+}
+
+.hoverthemeBg:hover {
+  background-color: var(--brand-theme-bg);
+}
+
+.hoverthemeBgLight:hover {
+  background-color: var(--brand-theme-bg-light);
+}
+
+.hoverthemeBorderDark:hover {
+  border-color: var(--brand-sage);
+}
+
+/* Soft brand gradient used on header pills/buttons */
+.animated-gradient-bg {
+  background-image: linear-gradient(
+    135deg,
+    rgba(117, 163, 141, 0.22),
+    rgba(249, 115, 22, 0.12)
+  );
+}
+
+/* Frosted glass surface */
+.glassBackground {
+  background-color: rgba(148, 163, 184, 0.08);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+/* Slight blur on thumbnails — sharpens on group hover */
+.blur1px {
+  filter: blur(1px);
+}
+
+.group:hover .blur1px {
+  filter: blur(0);
+  transition: filter 300ms ease;
 }
 

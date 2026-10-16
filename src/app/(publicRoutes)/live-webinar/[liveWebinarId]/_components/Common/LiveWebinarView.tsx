@@ -20,6 +20,8 @@ import { toast } from 'sonner';
 import ObsDialogBox from './ObsDialogBox';
 import PurchaseDialogBox from './PurchaseDialogBox';
 import { RiRobot3Line } from 'react-icons/ri';
+import LiveRevenueTicker from './LiveRevenueTicker';
+import { saveWebinarRecording } from '@/actions/recording';
 
 type Props = {
   showChat: boolean;
@@ -58,8 +60,9 @@ const LiveWebinarView = ({
   const handleEndStream = async () => {
     setLoading(true);
     try {
-      call.stopLive({
-        continue_recording: false,
+      // Keep the recording so attendees can replay it later.
+      await call.stopLive({
+        continue_recording: true,
       });
       call.endCall();
 
@@ -67,13 +70,55 @@ const LiveWebinarView = ({
       if (!res.success) {
         throw new Error(res.message);
       }
+
+      // Best-effort: persist the recording URL (may take a moment to process).
+      // Poll for a few seconds to give Stream time to finalize the recording
+      // before the user sees the replay UI.
+      const saveRes = await saveWebinarRecordingWithRetry(webinar.id);
+      if (saveRes.success && saveRes.recordingUrl) {
+        toast.success('Recording saved — replay is now available');
+      } else {
+        toast.info('Recording is processing — it will be ready soon');
+      }
+
       toast.success('Webinar ended successfully');
       router.push('/webinars');
     } catch (error: unknown) {
       console.error('Error ending stream', error);
-      toast.success('Error ending stream');
+      toast.error('Error ending stream');
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Poll for the recording URL after ending a stream.
+  // Stream can take a few seconds to finalize the recording,
+  // so we loop for ~30s before showing "not ready" to the host.
+  const saveWebinarRecordingWithRetry = async (
+    webinarId: string,
+    attempt = 0,
+  ): Promise<{ success: boolean; recordingUrl: string | null }> => {
+    try {
+      const res = await saveWebinarRecording(webinarId);
+      if (res.success && res.recordingUrl) {
+        return { success: true, recordingUrl: res.recordingUrl };
+      }
+      if (res.success && !res.recordingUrl) {
+        // Recording not ready yet — retry a few times.
+        if (attempt < 20) {
+          await new Promise((resolve) => setTimeout(resolve, 1500));
+          return saveWebinarRecordingWithRetry(webinarId, attempt + 1);
+        }
+        return { success: false, recordingUrl: null };
+      }
+      return { success: false, recordingUrl: null };
+    } catch (error: unknown) {
+      console.error('Error saving webinar recording:', error);
+      if (attempt < 20) {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        return saveWebinarRecordingWithRetry(webinarId, attempt + 1);
+      }
+      return { success: false, recordingUrl: null };
     }
   };
 
@@ -103,7 +148,7 @@ const LiveWebinarView = ({
 
       const channel = client.channel('livestream', webinar.id, {
         name: webinar.title,
-      });
+      } as any);
 
       await channel.watch();
 
@@ -136,8 +181,8 @@ const LiveWebinarView = ({
   if (!chatClient || !channel) return null;
 
   return (
-    <div className="flex flex-col w-full h-screen overflow-hidden text-foreground">
-      <div className="py-2 px-4 border-b border-border flex items-center justify-between">
+    <div className="flex flex-col w-full h-dvh overflow-hidden text-foreground">
+      <div className="py-2 px-3 sm:px-4 border-b border-border flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center space-x-2">
           <div className="bg-accent-primary/10 text-primary px-3 py-1 rounded-full text-sm font-medium flex items-center">
             <span className="relative flex h-2 w-2 mr-2">
@@ -148,7 +193,8 @@ const LiveWebinarView = ({
           </div>
         </div>
 
-        <div className="flex items-center space-x-3">
+        <div className="flex items-center gap-2 sm:gap-3 flex-wrap justify-end">
+          {isHost && <LiveRevenueTicker webinarId={webinar.id} />}
           <div className="flex items-center space-x-1 bg-muted/50 px-3 py-1 rounded-full">
             <User size={16} />
             <span className="text-sm">{viewCount}</span>

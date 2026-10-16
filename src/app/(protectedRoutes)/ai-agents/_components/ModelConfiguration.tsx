@@ -27,7 +27,11 @@ const ModelConfiguration = () => {
   useEffect(() => {
     if (assistant) {
       setFirstMessage(assistant?.firstMessage || '');
-      setSystemPrompt(assistant?.model?.messages?.[0]?.content || '');
+      setSystemPrompt(
+        Array.isArray(assistant?.model?.messages?.[0]?.content)
+          ? (assistant?.model?.messages?.[0]?.content as string[]).join('\n')
+          : assistant?.model?.messages?.[0]?.content || '',
+      );
     }
   }, [assistant]);
 

@@ -7,6 +7,10 @@ import LandingHome from '@/components/ReusableComponents/LandingPageComponents/L
 import Navbar from '@/components/ReusableComponents/LandingPageComponents/Navbar';
 import Workflow from '@/components/ReusableComponents/LandingPageComponents/Workflow';
 import Footer from '@/components/ReusableComponents/LandingPageComponents/Footer';
+import Stats from '@/components/ReusableComponents/LandingPageComponents/Stats';
+import UseCases from '@/components/ReusableComponents/LandingPageComponents/UseCases';
+import Testimonials from '@/components/ReusableComponents/LandingPageComponents/Testimonials';
+import FaqSection from '@/components/ReusableComponents/LandingPageComponents/FaqSection';
 import { useEffect, useState } from 'react';
 import { User } from '@prisma/client';
 
@@ -22,7 +26,7 @@ export default function Home() {
   }, []);
 
   return (
-    <div className="flex w-full min-h-screen flex-col font[family-name:var(--font-geist-sans)]">
+    <div className="dark flex w-full min-h-screen flex-col bg-[#14211B] text-white font[family-name:var(--font-geist-sans)]">
       <Background />
       <Navbar user={userExist} />
       <main className="flex-1">
@@ -42,6 +46,10 @@ export default function Home() {
         >
           <Workflow />
         </section>
+        <UseCases />
+        <Stats />
+        <Testimonials />
+        <FaqSection />
       </main>
       <Footer />
     </div>

@@ -48,8 +48,18 @@ const Footer = () => {
               </Link>
             </li>
             <li>
-              <Link href="/#about" className="hover:text-[#75a38d] transition-colors">
-                About
+              <Link href="/demo" className="hover:text-[#75a38d] transition-colors">
+                Demo
+              </Link>
+            </li>
+            <li>
+              <Link href="/pricing" className="hover:text-[#75a38d] transition-colors">
+                Pricing
+              </Link>
+            </li>
+            <li>
+              <Link href="/#faq" className="hover:text-[#75a38d] transition-colors">
+                FAQ
               </Link>
             </li>
           </ul>

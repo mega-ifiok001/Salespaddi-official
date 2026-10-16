@@ -153,3 +153,91 @@ export type ClientProduct = {
   createdAt: string;
   updatedAt: string;
 };
+
+/**
+ * App-level shape for a Vapi assistant.
+ * The Vapi server SDK's `Assistant` type does not expose `id`, `firstMessage`
+ * or `model` directly, but the REST API returns them — so we normalize here.
+ */
+export type VapiModelMessages = {
+  role: string;
+  content: string | string[];
+};
+
+export type VapiModelConfig = {
+  provider?: string;
+  model?: string;
+  messages?: VapiModelMessages[];
+  temperature?: number;
+};
+
+export type VapiAssistant = {
+  id: string;
+  name: string;
+  firstMessage?: string;
+  model?: VapiModelConfig;
+  metadata?: Record<string, unknown>;
+};
+
+export type LiveWebinarStats = {
+  registered: number;
+  attended: number;
+  converted: number;
+  breakoutRoom: number;
+  conversionRate: number;
+  revenue: number;
+  currency: string;
+};
+
+export type DashboardStats = {
+  totalWebinars: number;
+  upcomingWebinars: number;
+  liveWebinars: number;
+  endedWebinars: number;
+  totalProducts: number;
+  totalRegistrations: number;
+  totalAttendees: number;
+  totalConversions: number;
+  conversionRate: number;
+  totalRevenue: number;
+  formattedRevenue: string;
+  agentsCount: number;
+  onboarding: {
+    hasWebinar: boolean;
+    hasProduct: boolean;
+    hasAgent: boolean;
+    stripeConnected: boolean;
+    completedSteps: number;
+    totalSteps: number;
+  };
+  revenueSeries: { name: string; revenue: number }[];
+  funnel: { stage: string; count: number }[];
+};
+
+export type PlatformStats = {
+  totalWebinars: number;
+  totalAttendees: number;
+  totalConversions: number;
+  totalRevenue: number;
+};
+
+export type NotificationType =
+  | 'WEBINAR_CREATED'
+  | 'WEBINAR_STARTING'
+  | 'WEBINAR_ENDED'
+  | 'RECORDING_READY'
+  | 'LEAD_CONVERTED'
+  | 'PRODUCT_SALE'
+  | 'AGENT_CREATED'
+  | 'GENERAL';
+
+export type AppNotification = {
+  id: string;
+  userId: string;
+  title: string;
+  body: string;
+  type: NotificationType;
+  link: string | null;
+  read: boolean;
+  createdAt: string;
+};

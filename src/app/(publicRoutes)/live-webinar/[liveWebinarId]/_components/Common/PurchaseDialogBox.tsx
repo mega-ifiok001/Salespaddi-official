@@ -10,18 +10,19 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { ClientProduct } from '@/lib/type';
-import React, { useState } from 'react';
+import React from 'react';
 import Image from 'next/image';
 import { Loader2 } from 'lucide-react';
-import { toast } from 'sonner';
-import { buyProduct } from '@/actions/product';
+import { usePurchase } from './usePurchase';
 
 type Props = {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   product?: ClientProduct | null;
-  userId: string;
+  /** Attendee id of the buyer. Leave empty to ask for name + email. */
+  userId?: string;
   webinarId: string;
 };
 
@@ -32,43 +33,12 @@ const PurchaseDialogBox = ({
   userId,
   webinarId,
 }: Props) => {
-  const [loading, setLoading] = useState(false);
-  const [showConfirmation, setShowConfirmation] = useState(false);
-
-  const handlePurchaseClick = () => {
-    if (!product) {
-      toast.error('Product details not available.');
-      return;
-    }
-    setShowConfirmation(true);
-  };
-
-  const handleConfirmPurchase = async () => {
-    if (!product?.id) {
-      toast.error('Product ID is missing.');
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const result = await buyProduct(product.id, userId, webinarId);
-
-      if (result.success) {
-        toast.success(result.message || 'Purchase successful!');
-        setShowConfirmation(false);
-        if (onOpenChange) {
-          onOpenChange(false);
-        }
-      } else {
-        toast.error(result.message || 'Purchase failed.');
-      }
-    } catch (error: unknown) {
-      console.error('Error during purchase:', error);
-      toast.error('An unexpected error occurred during purchase.');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const purchase = usePurchase({
+    product,
+    userId,
+    webinarId,
+    onDone: () => onOpenChange?.(false),
+  });
 
   if (!product && open) {
     return (
@@ -82,7 +52,7 @@ const PurchaseDialogBox = ({
               Product details could not be loaded.
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter className="flex flex-row justify-end items-center mt-4 sm:mt-0">
+          <DialogFooter>
             <DialogClose className="mr-2">Close</DialogClose>
           </DialogFooter>
         </DialogContent>
@@ -98,7 +68,7 @@ const PurchaseDialogBox = ({
             Product Details
           </DialogTitle>
           <DialogDescription className="text-sm text-muted-foreground mt-3">
-            Review the product details before proceeding with the purchase.
+            Review the product details before continuing to secure checkout.
           </DialogDescription>
         </DialogHeader>
 
@@ -119,9 +89,7 @@ const PurchaseDialogBox = ({
               )}
             </div>
             <div className="flex-1 space-y-1">
-              <h3 className="text-base font-semibold text-card-foreground">
-                {product.name}
-              </h3>
+              <h3 className="text-base font-semibold">{product.name}</h3>
               <p className="text-sm text-muted-foreground line-clamp-2">
                 {product.description}
               </p>
@@ -135,43 +103,70 @@ const PurchaseDialogBox = ({
           </div>
         )}
 
+        {purchase.needsDetails && (
+          <div className="space-y-2">
+            <Input
+              placeholder="Your name"
+              value={purchase.name}
+              onChange={(e) => purchase.setName(e.target.value)}
+            />
+            <Input
+              type="email"
+              placeholder="Your email"
+              value={purchase.email}
+              onChange={(e) => purchase.setEmail(e.target.value)}
+            />
+          </div>
+        )}
+
         <DialogFooter className="flex flex-row justify-end items-center mt-4 sm:mt-0">
           <DialogClose asChild>
-            <Button type="button" variant="secondary" disabled={loading}>
+            <Button type="button" variant="secondary" disabled={purchase.loading}>
               Cancel
             </Button>
           </DialogClose>
-          <Button onClick={handlePurchaseClick} disabled={loading || !product}>
-            Purchase
+          <Button
+            onClick={purchase.startPurchase}
+            disabled={purchase.loading || !product}
+          >
+            {purchase.loading ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                Please wait...
+              </>
+            ) : (
+              'Purchase'
+            )}
           </Button>
         </DialogFooter>
       </DialogContent>
 
-      <Dialog open={showConfirmation} onOpenChange={setShowConfirmation}>
+      <Dialog open={purchase.showDemo} onOpenChange={purchase.setShowDemo}>
         <DialogContent className="sm:max-w-[425px] bg-card text-card-foreground border-border">
           <DialogHeader>
             <DialogTitle className="text-lg font-medium">
-              Verification
+              Demo purchase
             </DialogTitle>
             <DialogDescription className="text-sm text-muted-foreground mt-3">
-              This action will initiate the Demo purchase process for &quot;
+              This host is using a demo account, so no payment will be taken.
+              Continuing records a simulated purchase of &quot;
               {product?.name || 'this product'}&quot;.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="flex flex-row justify-end items-center mt-4 sm:mt-0">
             <DialogClose asChild>
-              <Button type="button" variant="secondary" disabled={loading}>
+              <Button type="button" variant="secondary" disabled={purchase.loading}>
                 Cancel
               </Button>
             </DialogClose>
-            <Button onClick={handleConfirmPurchase} disabled={loading}>
-              {loading ? (
+            <Button onClick={purchase.confirmDemo} disabled={purchase.loading}>
+              {purchase.loading ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                   Processing...
                 </>
               ) : (
-                'OK'
+                'Continue (demo)'
               )}
             </Button>
           </DialogFooter>
