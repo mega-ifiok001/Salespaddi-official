@@ -60,11 +60,10 @@ const LiveWebinarView = ({
   const handleEndStream = async () => {
     setLoading(true);
     try {
-      // Keep the recording so attendees can replay it later.
-      await call.stopLive({
-        continue_recording: true,
-      });
-      call.endCall();
+      // Stop the live broadcast and recording so Stream can finalize the
+      // composite MP4 before we look it up for the replay page.
+      await call.stopLive();
+      await call.endCall();
 
       const res = await changeWebinarStatus(webinar.id, 'ENDED');
       if (!res.success) {

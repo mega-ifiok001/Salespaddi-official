@@ -109,9 +109,19 @@ export const createAndStartStream = async (webinarId: string) => {
     data: {
       created_by_id: user.id,
       members: [{ user_id: user.id, role: 'host' }],
+      settings_override: {
+        recording: {
+          mode: 'available',
+          audio_only: false,
+          quality: '720p',
+        },
+      },
     },
   });
-  await call.goLive();
+  // Stream's livestream call type makes recording available but does not
+  // automatically start it. Request a composite recording as the webinar
+  // goes live so Stream produces a ready-to-play video for the replay page.
+  await call.goLive({ start_recording: true });
 
   return { success: true, callId: webinar.id };
 };
