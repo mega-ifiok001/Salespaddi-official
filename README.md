@@ -1,10 +1,10 @@
-# Spotlight – AI Powered Webinar Streaming & Sales Platform 📈
+# SalesPaddi – AI Powered Webinar Streaming & Sales Platform 📈
 
 ![image](https://github.com/user-attachments/assets/55e8f027-9589-4d86-83d3-9bec21e60bd6)
 
 
 
-Spotlight is an AI powered webinar streaming platform for marketers and business owners. Users can create webinars, show popup screens to attendees to book a call or buy a product during the livestream, track lead sales and sales progress and more.
+SalesPaddi is an AI powered webinar streaming platform for marketers and business owners. Users can create webinars, show popup screens to attendees to book a call or buy a product during the livestream, track lead sales and sales progress and more.
 
 The "book a call" CTA works best for high ticket services / or courses! The host can create breakout rooms for interested prospects and the AI sales agent can speak to leads and even close leads with the product link.
 
@@ -53,7 +53,6 @@ https://github.com/user-attachments/assets/fc958cd5-d652-4a0c-ab66-b19348303c0a
 - 💸 Single line Stripe payment component
 - 💰 Accept payments from customers
 - 🚀 Production grade deployment on custom VPS
-- 🐳 Docker file for npm & bun
 - 📤 Resend sending emails
 - 🧩 Beautiful Minimal dark mode UI
 
@@ -63,8 +62,8 @@ https://github.com/user-attachments/assets/fc958cd5-d652-4a0c-ab66-b19348303c0a
 ## Tech Stack
 
 - **Frontend**: Next.js 15, TailwindCSS, Shadcn UI  
-- **Backend**: Node.js, Express
-- **AI**: Vapi AI for AI agents, CoPilot (voice agent logic), Pinecone for vector storage
+- **Backend**: Next.js server actions and API routes, Prisma
+- **AI**: Vapi AI for voice agents
 - **Auth**: Clerk
 - **Database**: PostgreSQL via Neon, ORM with Prisma
 - **Payments**: Stripe (with waitlist and one-click checkout)
@@ -76,8 +75,8 @@ https://github.com/user-attachments/assets/fc958cd5-d652-4a0c-ab66-b19348303c0a
 
 ```bash
 # Clone the repo
-git clone https://github.com/TuShArBhArDwA/Spotlight.git
-cd Spotlight
+git clone https://github.com/mega-ifiok001/Salespaddi-official.git
+cd Salespaddi-official
 ```
 
 ### Install dependencies
@@ -90,20 +89,39 @@ npm install
 npm run dev
 ```
 
+### Prepare a production database
+Set `DATABASE_URL`, then apply the checked-in migrations with:
+
+```bash
+npm run db:deploy
+```
+
+The migrations are additive; they preserve unrelated tables such as the existing `Waitlist` table.
+
 ---
 
 ## Environment Variables
-Create a `.env` file in the root directory and add the following:
+Copy `.env.example` to `.env` for local development and fill in the credentials for the integrations you use. In production, set these in your hosting provider's encrypted environment settings. Never commit `.env` or production credentials.
 
 ```
-DATABASE_URL=your_postgres_url
-CLERK_SECRET_KEY=your_clerk_key
-OPENAI_API_KEY=your_openai_key
-PINECONE_API_KEY=your_pinecone_key
-STRIPE_SECRET_KEY=your_stripe_key
-RESEND_API_KEY=your_resend_key
-NEXT_PUBLIC_BASE_URL=http://localhost:3000
+DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/DATABASE?sslmode=require
+NEXT_PUBLIC_APP_URL=https://your-domain.example
+NEXT_PUBLIC_BASE_URL=https://your-domain.example
+NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_live_replace_me
+CLERK_SECRET_KEY=sk_live_replace_me
+NEXT_PUBLIC_STREAM_API_KEY=replace_me
+STREAM_SECRET=replace_me
+NEXT_PUBLIC_VAPI_API_KEY=replace_me
+VAPI_ORG_ID=replace_me
+VAPI_PRIVATE_KEY=replace_me
+STRIPE_SECRET_KEY=sk_live_replace_me
+NEXT_PUBLIC_STRIPE_CLIENT_ID=ca_replace_me
+STRIPE_WEBHOOK_SECRET=whsec_replace_me
+RESEND_API_KEY=re_replace_me
+RESEND_FROM_EMAIL=Salespaddi <webinars@your-domain.example>
 ```
+
+Email variables are optional. Configure the Stream and Vapi variables to enable live video and AI agents. Configure Stripe variables and a connected-account webhook at `/api/webhooks/stripe` to enable real payments. Use test credentials until the production callbacks and webhook have been verified.
 
 ---
 

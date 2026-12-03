@@ -4,7 +4,8 @@ import { aiAgentPrompt } from '@/lib/data';
 import { getVapiClient } from '@/lib/vapi/vapiServer';
 import { VapiAssistant } from '@/lib/type';
 import { onAuthenticateUser } from '@/actions/auth';
-import { createNotification } from '@/actions/notifications';
+import { createNotification } from '@/lib/notifications';
+import { prismaClient } from '@/lib/prismaClient';
 
 /**
  * The Vapi server SDK types assistants partially (only `assistantId`, `name`...),
@@ -37,13 +38,27 @@ export const getAllAssistants = async (): Promise<{
   jwtExpired?: boolean;
 }> => {
   try {
+    const auth = await onAuthenticateUser();
+    if (!auth?.user) {
+      return { success: false, status: 401, message: 'Unauthorized' };
+    }
     const vapiClient = getVapiClient();
     const getAllAgents = await vapiClient.assistants.list();
+    const ownedByWebinar = await prismaClient.webinar.findMany({
+      where: { presenterId: auth.user.id, aiAgentId: { not: null } },
+      select: { aiAgentId: true },
+    });
+    const linkedIds = new Set(ownedByWebinar.map((webinar) => webinar.aiAgentId));
+    const assistants = normalizeAssistants(getAllAgents).filter(
+      (assistant) =>
+        assistant.metadata?.salespaddiOwnerId === auth.user!.id ||
+        linkedIds.has(assistant.id),
+    );
 
     return {
       success: true,
       status: 200,
-      data: normalizeAssistants(getAllAgents),
+      data: assistants,
     };
   } catch (error: unknown) {
     console.error('Error fetching agents:', error); 
@@ -91,10 +106,19 @@ export const getAllAssistants = async (): Promise<{
 
 export const createAssistant = async (name: string) => {
   try {
+    const auth = await onAuthenticateUser();
+    if (!auth?.user) {
+      return { success: false, status: 401, message: 'Unauthorized' };
+    }
+    const assistantName = name.trim();
+    if (!assistantName || assistantName.length > 100) {
+      return { success: false, status: 400, message: 'Assistant name must be 1–100 characters.' };
+    }
     const vapiClient = getVapiClient();
     const createAssistant = await vapiClient.assistants.create({
-      name,
-      firstMessage: `Hi there, this is the ${name} for customer support. How can I help you today?`,
+      name: assistantName,
+      metadata: { salespaddiOwnerId: auth.user.id },
+      firstMessage: `Hi there, this is the ${assistantName} for customer support. How can I help you today?`,
       model: {
         model: 'gpt-4o',
         provider: 'openai',
@@ -109,16 +133,13 @@ export const createAssistant = async (name: string) => {
       serverMessages: [],
     });
 
-    const auth = await onAuthenticateUser();
-    if (auth?.user) {
-      await createNotification({
-        userId: auth.user.id,
-        type: 'AGENT_CREATED',
-        title: 'AI agent created',
-        message: `"${name}" is ready to configure and test-drive.`,
-        link: '/ai-agents',
-      });
-    }
+    await createNotification({
+      userId: auth.user.id,
+      type: 'AGENT_CREATED',
+      title: 'AI agent created',
+      message: `"${assistantName}" is ready to configure and test-drive.`,
+      link: '/ai-agents',
+    });
 
     return {
       success: true,
@@ -140,7 +161,23 @@ export const updateAssistant = async (
   systemPrompt: string,
 ) => {
   try {
+    const auth = await onAuthenticateUser();
+    if (!auth?.user) {
+      return { success: false, status: 401, message: 'Unauthorized' };
+    }
     const vapiClient = getVapiClient();
+    const allAssistants = normalizeAssistants(await vapiClient.assistants.list());
+    const assistant = allAssistants.find((item) => item.id === assistantId);
+    const linkedWebinar = await prismaClient.webinar.findFirst({
+      where: { presenterId: auth.user.id, aiAgentId: assistantId },
+      select: { id: true },
+    });
+    if (
+      !assistant ||
+      (assistant.metadata?.salespaddiOwnerId !== auth.user.id && !linkedWebinar)
+    ) {
+      return { success: false, status: 403, message: 'You cannot update this assistant.' };
+    }
     const updateAssistant = await vapiClient.assistants.update(assistantId, {
       firstMessage: firstMessage,
       model: {

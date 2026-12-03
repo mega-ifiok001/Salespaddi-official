@@ -1,101 +1,117 @@
 'use server';
 
-import { Attendee, Webinar } from '@prisma/client';
 import { getStreamClient } from '@/lib/stream/streamClient';
 import { UserRequest } from '@stream-io/node-sdk';
 import { prismaClient } from '@/lib/prismaClient';
+import { getAuthenticatedAppUser } from '@/lib/serverAuth';
+import { getRegisteredAttendeeId } from '@/lib/attendeeSession';
 
-export const getStreamIoToken = async (attendee: Attendee | null) => {
-  try {
-    const newUser: UserRequest = {
-      id: attendee?.id || 'guest',
-      role: 'user',
-      name: attendee?.name || 'Guest',
-      image: `https://api.dicebear.com/7.x/initails/svg?seed=${
-        attendee?.name || 'Guest'
-      }`,
-    };
-    await getStreamClient.upsertUsers([newUser]);
+const STREAM_TOKEN_TTL_SECONDS = 60 * 60;
 
-    const validity = 60 * 60 * 60;
-    const token = getStreamClient.generateUserToken({
-      user_id: attendee?.id || 'guest', 
-      validity_in_seconds: validity,
-    });
-
-    return token;
-  } catch (error: unknown) {
-    console.error('Error generating Stream IO token', error);
-    throw new Error('Failed to generate Stream IO token');
-  }
-};
-
-export const getTokenForHost = async (
-  userId: string,
-  username: string,
-  profilePic: string,
+export const getStreamIoToken = async (
+  webinarId: string,
 ) => {
-  try {
-    const newUser: UserRequest = {
-      id: userId,
-      role: 'user',
-      name: username || 'Guest',
-      image:
-        profilePic ||
-        `https://api.dicebear.com/7.x/initails/svg?seed=${username}`,
-    };
-    await getStreamClient.upsertUsers([newUser]);
-
-    const validity = 60 * 60 * 60;
-    const token = getStreamClient.generateUserToken({
-      user_id: userId,
-      validity_in_seconds: validity,
-    });
-
-    return token;
-  } catch (err) {
-    console.error('Error generating Stream Io Token', err);
-    throw new Error('Failed to generate Stream Io token');
+  const attendeeId = await getRegisteredAttendeeId(webinarId);
+  if (!attendeeId) {
+    throw new Error('Attendee registration session is required.');
   }
+  const attendance = await prismaClient.attendance.findUnique({
+    where: { attendeeId_webinarId: { attendeeId, webinarId } },
+    include: {
+      user: { select: { id: true, name: true } },
+      webinar: { select: { webinarStatus: true } },
+    },
+  });
+
+  if (!attendance || attendance.webinar.webinarStatus !== 'LIVE') {
+    throw new Error('Register for this live webinar before joining.');
+  }
+
+  const newUser: UserRequest = {
+    id: attendance.user.id,
+    role: 'user',
+    name: attendance.user.name,
+    image: `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(attendance.user.name)}`,
+  };
+  await getStreamClient.upsertUsers([newUser]);
+
+  const token = getStreamClient.generateUserToken({
+    user_id: attendance.user.id,
+    validity_in_seconds: STREAM_TOKEN_TTL_SECONDS,
+  });
+  return {
+    token,
+    user: { id: attendance.user.id, name: attendance.user.name },
+  };
 };
 
-export const createAndStartStream = async (webinar: Webinar) => {
-  try {
-    const checkWebinar = await prismaClient.webinar.findMany({
-      where: {
-        presenterId: webinar.presenterId,
-        webinarStatus: 'LIVE',
-      },
-    });
+export const getTokenForHost = async (webinarId: string) => {
+  const user = await getAuthenticatedAppUser();
+  if (!user) throw new Error('You must be signed in to host this webinar.');
 
-    if (checkWebinar.length > 0) {
-      throw new Error('You already have a live stream running');
-    }
-
-    const call = getStreamClient.video.call('livestream', webinar.id);
-
-    await call.getOrCreate({
-      data: {
-        created_by_id: webinar.presenterId,
-        members: [
-          {
-            user_id: webinar.presenterId,
-            role: 'host',
-          },
-        ],
-      },
-    });
-
-    await call.goLive();
-
-    console.log('Stream created and started successfully');
-    return { success: true, callId: webinar.id };
-    } catch (err: any) {
-    // Log the full error payload for debugging
-    const streamError = err?.response?.data || err?.message || err;
-    console.error('🔴 Stream IO Error Details:', JSON.stringify(streamError, null, 2));
-    
-    // Throw a descriptive error so the frontend gets useful info
-    throw new Error(`Failed to create and start stream: ${err?.message || 'Check server logs for details'}`);
+  const webinar = await prismaClient.webinar.findUnique({
+    where: { id: webinarId },
+    select: {
+      id: true,
+      presenterId: true,
+      webinarStatus: true,
+      presenter: { select: { name: true, profileImage: true } },
+    },
+  });
+  if (!webinar || webinar.presenterId !== user.id) {
+    throw new Error('Only the webinar host can join as host.');
   }
+  if (!['WAITING_ROOM', 'LIVE'].includes(webinar.webinarStatus)) {
+    throw new Error('The webinar is not ready to be hosted.');
+  }
+
+  const streamUser: UserRequest = {
+    id: user.id,
+    role: 'user',
+    name: webinar.presenter.name,
+    image: webinar.presenter.profileImage,
+  };
+  await getStreamClient.upsertUsers([streamUser]);
+
+  return getStreamClient.generateUserToken({
+    user_id: user.id,
+    validity_in_seconds: STREAM_TOKEN_TTL_SECONDS,
+  });
+};
+
+export const createAndStartStream = async (webinarId: string) => {
+  const user = await getAuthenticatedAppUser();
+  if (!user) throw new Error('You must be signed in to start a webinar.');
+
+  const webinar = await prismaClient.webinar.findUnique({
+    where: { id: webinarId },
+    select: { id: true, presenterId: true, webinarStatus: true },
+  });
+  if (!webinar || webinar.presenterId !== user.id) {
+    throw new Error('Only the webinar host can start this webinar.');
+  }
+  if (webinar.webinarStatus !== 'WAITING_ROOM') {
+    throw new Error('Move the webinar to its waiting room before starting.');
+  }
+
+  const alreadyLive = await prismaClient.webinar.findFirst({
+    where: {
+      presenterId: user.id,
+      webinarStatus: 'LIVE',
+      id: { not: webinarId },
+    },
+    select: { id: true },
+  });
+  if (alreadyLive) throw new Error('You already have a live stream running');
+
+  const call = getStreamClient.video.call('livestream', webinar.id);
+  await call.getOrCreate({
+    data: {
+      created_by_id: user.id,
+      members: [{ user_id: user.id, role: 'host' }],
+    },
+  });
+  await call.goLive();
+
+  return { success: true, callId: webinar.id };
 };

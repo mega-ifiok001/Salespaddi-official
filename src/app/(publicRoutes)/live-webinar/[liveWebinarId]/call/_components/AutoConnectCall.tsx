@@ -145,7 +145,7 @@ const AutoConnectCall = ({
       vapi.stop();
       setCallStatus(CallStatus.FINISHED);
       cleanup();
-      const res = await changeCallStatus(userId, CallStatusEnum.COMPLETED);
+        const res = await changeCallStatus(userId, webinar.id, CallStatusEnum.COMPLETED);
       if (!res.success) {
         throw new Error('Failed to update call status');
       }
@@ -165,7 +165,7 @@ const AutoConnectCall = ({
       }
 
       await vapi.start(assistantId);
-      const res = await changeCallStatus(userId, CallStatusEnum.InProgress);
+        const res = await changeCallStatus(userId, webinar.id, CallStatusEnum.InProgress);
       if (!res.success) {
         throw new Error('Failed to update call status');
       }

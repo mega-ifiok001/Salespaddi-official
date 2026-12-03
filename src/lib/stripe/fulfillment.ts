@@ -1,7 +1,7 @@
 import Stripe from 'stripe';
 import { AttendedTypeEnum, Prisma } from '@prisma/client';
 import { prismaClient } from '@/lib/prismaClient';
-import { createNotification } from '@/actions/notifications';
+import { createNotification } from '@/lib/notifications';
 
 export type FulfillResult = {
   ok: boolean;

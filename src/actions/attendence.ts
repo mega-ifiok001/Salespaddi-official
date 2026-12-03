@@ -5,6 +5,12 @@ import { AttendanceData } from '@/lib/type';
 import { AttendedTypeEnum, CtaTypeEnum, CallStatusEnum } from '@prisma/client';
 import { revalidatePath } from 'next/cache';
 import { sendRegistrationConfirmation } from '@/lib/email/send';
+import { getAuthenticatedAppUser } from '@/lib/serverAuth';
+import {
+  getRegisteredAttendeeId,
+  hasAttendeeSession,
+  setAttendeeSession,
+} from '@/lib/attendeeSession';
 
 export const getWebinarAttendence = async (
   webinarId: string,
@@ -14,13 +20,15 @@ export const getWebinarAttendence = async (
   } = { includeUsers: true, userLimit: 100 },
 ) => {
   try {
+    const auth = await getAuthenticatedAppUser();
+    if (!auth) return { success: false, status: 401, message: 'Unauthorized' };
     const webinar = await prismaClient.webinar.findUnique({
       where: { id: webinarId },
       select: {
         id: true, 
         ctaType: true,
         tags: true,
-        presenter: true,
+        presenterId: true,
         _count: {
           select: {
             attendances: true,
@@ -31,6 +39,9 @@ export const getWebinarAttendence = async (
 
     if (!webinar) {
       return { success: false, status: 404, message: 'Webinar not found' };
+    }
+    if (webinar.presenterId !== auth.id) {
+      return { success: false, status: 403, message: 'Only the host can view attendee details' };
     }
 
     const attendanceCounts = await prismaClient.attendance.groupBy({
@@ -76,7 +87,13 @@ export const getWebinarAttendence = async (
       };
     }
 
-    if (options.includeUsers) {
+    const includeUsers = options?.includeUsers === true;
+    const requestedLimit = Number(options?.userLimit ?? 100);
+    const userLimit = Number.isFinite(requestedLimit)
+      ? Math.max(1, Math.min(Math.floor(requestedLimit), 100))
+      : 100;
+
+    if (includeUsers) {
       for (const type of Object.values(AttendedTypeEnum)) {
         if (
           (type === AttendedTypeEnum.ADDED_TO_CART &&
@@ -99,9 +116,11 @@ export const getWebinarAttendence = async (
               attendedType: queryType,
             },
             include: {
-              user: true,
+              user: {
+                select: { id: true, name: true, email: true, callStatus: true, createdAt: true, updatedAt: true },
+              },
             },
-            take: options.userLimit,
+            take: userLimit,
             orderBy: {
               createdAt: 'desc',
             },
@@ -126,7 +145,7 @@ export const getWebinarAttendence = async (
       data: result,
       ctaType: webinar.ctaType,
       tags: webinar.tags || [],
-      presenter: webinar.presenter,
+      presenter: { id: webinar.presenterId },
     };
   } catch (error: unknown) {
     console.error('Error fetching webinar attendance data:', error);
@@ -147,7 +166,16 @@ export const registerAttendee = async ({
   webinarId: string;
 }) => {
   try {
-    if (!webinarId || !email) {
+    const normalizedEmail = email?.trim().toLowerCase();
+    const normalizedName = name?.trim();
+    if (
+      !webinarId ||
+      !normalizedEmail ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) ||
+      normalizedEmail.length > 320 ||
+      !normalizedName ||
+      normalizedName.length > 100
+    ) {
       return {
         success: false,
         status: 400,
@@ -166,47 +194,51 @@ export const registerAttendee = async ({
         message: 'Webinar not found',
       };
     }
-
-    let attendee = await prismaClient.attendee.findUnique({
-      where: { email },
-    });
-
-    if (!attendee) {
-      attendee = await prismaClient.attendee.create({
-        data: { email, name },
-      });
+    if (webinar.webinarStatus === 'CANCELLED' || webinar.webinarStatus === 'ENDED') {
+      return { success: false, status: 410, message: 'This webinar is no longer accepting registrations.' };
     }
 
-    const existingAttendence = await prismaClient.attendance.findFirst({
-      where: {
-        attendeeId: attendee.id,
-        webinarId: webinarId,
-      },
-      include: {
-        user: true,
-      },
-    });
+    const registeredAttendeeId = await getRegisteredAttendeeId(webinarId);
+    const existingAttendance = registeredAttendeeId
+      ? await prismaClient.attendance.findUnique({
+          where: {
+            attendeeId_webinarId: {
+              attendeeId: registeredAttendeeId,
+              webinarId,
+            },
+          },
+          include: { user: true },
+        })
+      : null;
 
-    if (existingAttendence) {
+    if (
+      existingAttendance &&
+      existingAttendance.user.email.toLowerCase() === normalizedEmail
+    ) {
       return {
         success: true,
         status: 200,
-        data: existingAttendence,
+        data: existingAttendance,
         message: 'You are already registered for this webinar',
       };
     }
 
-    const attendance = await prismaClient.attendance.create({
-      data: {
-        attendedType: AttendedTypeEnum.REGISTERED,
-        attendeeId: attendee.id,
-        webinarId: webinarId,
-        updatedAt: new Date(),
-      },
-      include: {
-        user: true,
-      },
+    // Each public registration gets a distinct attendee identity. Email is
+    // contact data only and cannot be used to claim someone else's Stream ID.
+    const attendance = await prismaClient.$transaction(async (tx) => {
+      const attendee = await tx.attendee.create({
+        data: { email: normalizedEmail, name: normalizedName },
+      });
+      return tx.attendance.create({
+        data: {
+          attendedType: AttendedTypeEnum.REGISTERED,
+          attendeeId: attendee.id,
+          webinarId,
+        },
+        include: { user: true },
+      });
     });
+    await setAttendeeSession(webinarId, attendance.user.id);
 
     revalidatePath(`/live-webinar/${webinarId}`);
 
@@ -219,7 +251,7 @@ export const registerAttendee = async ({
         startTime: webinar.startTime,
         hostName: webinar.presenter.name,
       },
-      { name: attendee.name, email: attendee.email },
+      { name: attendance.user.name, email: attendance.user.email },
     );
 
     return {
@@ -245,6 +277,15 @@ export const changeAttendenceType = async (
   attendeeType: AttendedTypeEnum,
 ) => {
   try {
+    const auth = await getAuthenticatedAppUser();
+    if (!auth) return { success: false, status: 401, message: 'Unauthorized' };
+    const webinar = await prismaClient.webinar.findUnique({
+      where: { id: webinarId },
+      select: { presenterId: true },
+    });
+    if (!webinar || webinar.presenterId !== auth.id) {
+      return { success: false, status: 403, message: 'Only the host can update attendee status' };
+    }
     const attendance = await prismaClient.attendance.update({
       where: {
         attendeeId_webinarId: {
@@ -275,20 +316,15 @@ export const changeAttendenceType = async (
 
 export const getAttendeeById = async (id: string, webinarId: string) => {
   try {
-    const attendee = await prismaClient.attendee.findUnique({
-      where: {
-        id,
-      },
+    if (!(await hasAttendeeSession(webinarId, id))) {
+      return { status: 403, success: false, message: 'Attendee session required' };
+    }
+    const attendance = await prismaClient.attendance.findUnique({
+      where: { attendeeId_webinarId: { attendeeId: id, webinarId } },
+      select: { user: { select: { id: true, name: true, callStatus: true } } },
     });
 
-    const attendance = await prismaClient.attendance.findFirst({
-      where: {
-        attendeeId: id,
-        webinarId: webinarId,
-      },
-    });
-
-    if (!attendee || !attendance) {
+    if (!attendance) {
       return {
         status: 404,
         success: false,
@@ -300,7 +336,7 @@ export const getAttendeeById = async (id: string, webinarId: string) => {
       success: true,
       status: 200,
       message: 'Get attendee details successfully',
-      data: attendee,
+      data: attendance.user,
     };
   } catch (error: unknown) {
     console.log('Error', error);
@@ -314,16 +350,29 @@ export const getAttendeeById = async (id: string, webinarId: string) => {
 
 export const changeCallStatus = async (
   attendeeId: string,
+  webinarId: string,
   callStatus: CallStatusEnum,
 ) => {
   try {
-    await prismaClient.attendee.update({
-      where: {
-        id: attendeeId,
-      },
-      data: {
-        callStatus: callStatus,
-      },
+    if (!(await hasAttendeeSession(webinarId, attendeeId))) {
+      return { success: false, status: 403, message: 'Attendee session required' };
+    }
+    const attendance = await prismaClient.attendance.findUnique({
+      where: { attendeeId_webinarId: { attendeeId, webinarId } },
+      select: { user: { select: { callStatus: true } } },
+    });
+    if (!attendance) {
+      return { success: false, status: 404, message: 'Registered attendee not found' };
+    }
+    const allowedTransition =
+      (attendance.user.callStatus === CallStatusEnum.PENDING && callStatus === CallStatusEnum.InProgress) ||
+      (attendance.user.callStatus === CallStatusEnum.InProgress && callStatus === CallStatusEnum.COMPLETED);
+    if (!allowedTransition) {
+      return { success: false, status: 409, message: 'Invalid call status transition' };
+    }
+    await prismaClient.attendee.updateMany({
+      where: { id: attendeeId, Attendance: { some: { webinarId } } },
+      data: { callStatus },
     });
 
     return {

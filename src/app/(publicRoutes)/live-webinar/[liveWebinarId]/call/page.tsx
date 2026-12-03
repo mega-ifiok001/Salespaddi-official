@@ -56,7 +56,7 @@ const page = async ({ params, searchParams }: Props) => {
   }
 
   const product = webinar.priceId
-    ? await findOneProduct(webinar.priceId)
+    ? await findOneProduct(webinar.priceId, webinar.id)
     : null;
 
   return (

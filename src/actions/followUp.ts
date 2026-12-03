@@ -43,9 +43,10 @@ const AUDIENCE: Record<FollowUpKind, AttendedTypeEnum[] | null> = {
   THANK_YOU: [AttendedTypeEnum.CONVERTED],
 };
 
-export const getFollowUpStatus = async () => ({
-  emailConfigured: isEmailConfigured(),
-});
+export const getFollowUpStatus = async () => {
+  const auth = await onAuthenticateUser();
+  return { emailConfigured: Boolean(auth?.user && isEmailConfigured()) };
+};
 
 export const sendWebinarFollowUp = async (
   webinarId: string,

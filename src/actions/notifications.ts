@@ -13,35 +13,6 @@ export type NotificationItem = {
   createdAt: string;
 };
 
-export type NotificationInput = {
-  userId: string;
-  type: string;
-  title: string;
-  message?: string;
-  link?: string;
-};
-
-/**
- * Internal helper used by other server actions to record an event.
- * Never throws: a failed notification must not break the main flow
- * (it also tolerates the table not existing yet).
- */
-export const createNotification = async (input: NotificationInput) => {
-  try {
-    await prismaClient.notification.create({
-      data: {
-        userId: input.userId,
-        type: input.type,
-        title: input.title.slice(0, 255),
-        message: input.message ?? null,
-        link: input.link ?? null,
-      },
-    });
-  } catch (error: unknown) {
-    console.error('Failed to create notification:', error);
-  }
-};
-
 export const getNotifications = async (): Promise<{
   items: NotificationItem[];
   unread: number;

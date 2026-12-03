@@ -48,7 +48,7 @@ const WebinarUpcomingState = ({ webinar, currentUser }: Props) => {
         throw new Error('User not authenticated');
       }
 
-      await createAndStartStream(webinar);
+      await createAndStartStream(webinar.id);
       const res = await changeWebinarStatus(webinar.id, 'LIVE');
       if (!res.status) {
         throw new Error(res.message);

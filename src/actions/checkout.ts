@@ -5,6 +5,7 @@ import { stripe } from '@/lib/stripe';
 import { getAppBaseUrl } from '@/lib/stripe/util';
 import { getStripeMode, toMinorUnits } from '@/lib/stripe/mode';
 import { fulfillCheckoutSession } from '@/lib/stripe/fulfillment';
+import { getRegisteredAttendeeId, hasAttendeeSession } from '@/lib/attendeeSession';
 
 export type CheckoutResult = {
   success: boolean;
@@ -31,6 +32,9 @@ export const createCheckoutSession = async (
   try {
     if (!webinarId || !attendeeId) {
       return { success: false, message: 'Missing webinar or attendee.' };
+    }
+    if (!(await hasAttendeeSession(webinarId, attendeeId))) {
+      return { success: false, message: 'Register for this webinar before checkout.' };
     }
 
     const webinar = await prismaClient.webinar.findUnique({
@@ -158,6 +162,12 @@ export const verifyCheckoutSession = async (
     });
 
     if (session.metadata?.webinarId !== webinarId) return { status: 'invalid' };
+    if (
+      !session.metadata?.attendeeId ||
+      (await getRegisteredAttendeeId(webinarId)) !== session.metadata.attendeeId
+    ) {
+      return { status: 'invalid' };
+    }
     if (session.payment_status !== 'paid') return { status: 'unpaid' };
 
     const result = await fulfillCheckoutSession(session, accountId);

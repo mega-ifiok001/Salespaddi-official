@@ -27,11 +27,7 @@ const LiveStreamState = ({ apiKey, callId, webinar, user, product }: Props) => {
   useEffect(() => {
     const init = async () => {
       try {
-        const token = await getTokenForHost(
-          webinar.presenterId,
-          webinar.presenter.name,
-          webinar.presenter.profileImage,
-        );
+        const token = await getTokenForHost(webinar.id);
 
         const hostUser: StreamUser = {
           id: webinar.presenterId,

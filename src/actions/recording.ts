@@ -4,7 +4,7 @@ import { getStreamClient } from '@/lib/stream/streamClient';
 import { prismaClient } from '@/lib/prismaClient';
 import { onAuthenticateUser } from './auth';
 import { StreamCallRecording } from '@/lib/type';
-import { createNotification } from './notifications';
+import { createNotification } from '@/lib/notifications';
 
 /**
  * Fetch the latest Stream recording for a webinar and persist its URL on the

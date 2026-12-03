@@ -3,7 +3,6 @@
 import { getStreamIoToken } from '@/actions/streamIo';
 import { Button } from '@/components/ui/button';
 import { ClientProduct, WebinarWithPresenter } from '@/lib/type';
-import { useAttendeeStore } from '@/store/useAttendeeStore';
 import {
   StreamVideoClient,
   type User,
@@ -24,11 +23,11 @@ type Props = {
 };
 
 const Participant = ({ apiKey, callId, webinar, product }: Props) => {
-  const { attendee } = useAttendeeStore();
   const [showChat, setShowChat] = useState(false);
   const [client, setClient] = useState<StreamVideoClient | null>(null);
   const [call, setCall] = useState<Call | null>(null);
   const [token, setToken] = useState<string | null>(null);
+  const [joinedAttendee, setJoinedAttendee] = useState<{ id: string; name: string } | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [connectionStatus, setConnectionstatus] = useState<
     'connecting' | 'failed' | 'reconnecting' | 'connected'
@@ -42,21 +41,18 @@ const Participant = ({ apiKey, callId, webinar, product }: Props) => {
     const initClient = async () => {
       try {
         setConnectionstatus('connecting');
+        const session = await getStreamIoToken(webinar.id);
         const user: User = {
-          id: attendee?.id || 'guest',
-          name: attendee?.name || 'Guest',
-          image: `https://api.dicebear.com/7.x/initials/svg?seed=${
-            attendee?.name || 'Guest'
-          }`,
+          ...session.user,
+          image: `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(session.user.name)}`,
         };
-
-        const userToken = await getStreamIoToken(attendee);
-        setToken(userToken);
+        setToken(session.token);
+        setJoinedAttendee(session.user);
 
         const streamClient = new StreamVideoClient({
           apiKey,
           user,
-          token: userToken,
+          token: session.token,
         });
         streamClient.on('connection.changed', (event) => {
           if (event.online) {
@@ -66,7 +62,7 @@ const Participant = ({ apiKey, callId, webinar, product }: Props) => {
           }
         });
 
-        await streamClient.connectUser(user, userToken);
+        await streamClient.connectUser(user, session.token);
         const streamCall = streamClient.call('livestream', callId);
         await streamCall.join({ create: true });
 
@@ -103,26 +99,7 @@ const Participant = ({ apiKey, callId, webinar, product }: Props) => {
           });
       }
     };
-  }, [apiKey, callId, attendee, call, client, webinar.id]);
-
-  if (!attendee) {
-    <div className="flex items-center justify-center h-screen bg-background text-foreground">
-      <div className="text-center max-w-md p-8 rounded-lg border border-border bg-card">
-        <h2 className="text-2xl font-bold mb-4">
-          Please register to join the webinar
-        </h2>
-        <p className="text-muted-foreground mb-6">
-          Registration is required to participate in this webinar
-        </p>
-        <Button
-          onClick={() => window.location.reload()}
-          className="bg-accent-primary hover:bg-accent-primary/90 text-accent-foreground"
-        >
-          Register Now
-        </Button>
-      </div>
-    </div>;
-  }
+  }, [apiKey, callId, call, client, webinar.id]);
 
   if (!client || !call || !token) {
     return (
@@ -209,8 +186,8 @@ const Participant = ({ apiKey, callId, webinar, product }: Props) => {
           setShowChat={setShowChat}
           isHost={false}
           webinar={webinar}
-          username={attendee?.name || 'Guest'}
-          userId={attendee?.id || `${uuidv4()}`}
+          username={joinedAttendee?.name || 'Guest'}
+          userId={joinedAttendee?.id || `${uuidv4()}`}
           call={call}
           userToken={token}
           product={product}

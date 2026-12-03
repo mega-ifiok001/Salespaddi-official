@@ -35,7 +35,7 @@ const page = async ({ params, searchParams }: Props) => {
   const apiKey = process.env.NEXT_PUBLIC_STREAM_API_KEY as string;
 
   const product = webinarData.priceId
-    ? await findOneProduct(webinarData.priceId)
+    ? await findOneProduct(webinarData.priceId, webinarData.id)
     : null;
 
   return (

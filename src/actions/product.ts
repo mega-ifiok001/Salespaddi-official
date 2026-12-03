@@ -2,8 +2,10 @@
 
 import { prismaClient } from '@/lib/prismaClient';
 import { ClientProduct } from '@/lib/type';
-import { createNotification } from '@/actions/notifications';
+import { createNotification } from '@/lib/notifications';
 import { getStripeMode } from '@/lib/stripe/mode';
+import { getAuthenticatedAppUser } from '@/lib/serverAuth';
+import { hasAttendeeSession } from '@/lib/attendeeSession';
 import {
   Product,
   CurrencyEnum,
@@ -39,7 +41,11 @@ export const createProduct = async (
   data: CreateProductInput,
 ): Promise<CreateProductResponse> => {
   try {
-    if (!data.name || data.price <= 0 || !data.ownerId) {
+    const user = await getAuthenticatedAppUser();
+    if (!user) {
+      return { success: false, status: 401, message: 'Unauthorized' };
+    }
+    if (!data.name?.trim() || !Number.isFinite(data.price) || data.price <= 0) {
       return {
         success: false,
         status: 400,
@@ -55,13 +61,13 @@ export const createProduct = async (
         currency: data.currency,
         status: data.status,
         image: data.imageUrl,
-        ownerId: data.ownerId,
+        ownerId: user.id,
         updatedAt: new Date(),
       },
     });
 
     await createNotification({
-      userId: data.ownerId,
+      userId: user.id,
       type: 'PRODUCT_CREATED',
       title: 'Product created',
       message: `"${data.name}" is ready to attach to a webinar.`,
@@ -104,8 +110,10 @@ export const updateProduct = async (
     };
   }
   try {
-    await prismaClient.product.update({
-      where: { id: productId },
+    const user = await getAuthenticatedAppUser();
+    if (!user) return { success: false, status: 401, message: 'Unauthorized' };
+    const updated = await prismaClient.product.updateMany({
+      where: { id: productId, ownerId: user.id },
       data: {
         name: data.name,
         description: data.description,
@@ -116,6 +124,9 @@ export const updateProduct = async (
         updatedAt: new Date(),
       },
     });
+    if (updated.count === 0) {
+      return { success: false, status: 404, message: 'Product not found.' };
+    }
 
     return {
       success: true,
@@ -136,6 +147,8 @@ export const getProductsByOwnerId = async (
   ownerId: string,
 ): Promise<Product[]> => {
   try {
+    const user = await getAuthenticatedAppUser();
+    if (!user || user.id !== ownerId) return [];
     if (!ownerId) {
       console.error('Owner ID is required to fetch products.');
       return [];
@@ -156,12 +169,14 @@ export const getProductsByOwnerId = async (
 
 export const changeStatusOfProduct = async (productId: string) => {
   try {
+    const user = await getAuthenticatedAppUser();
+    if (!user) return { success: false, message: 'Unauthorized' };
     if (!productId) {
       return { success: false, message: 'Product ID is required.' };
     }
 
     const product = await prismaClient.product.findUnique({
-      where: { id: productId },
+      where: { id: productId, ownerId: user.id },
     });
 
     if (!product) {
@@ -174,7 +189,7 @@ export const changeStatusOfProduct = async (productId: string) => {
         : ProductStatusEnum.ACTIVE;
 
     await prismaClient.product.update({
-      where: { id: productId },
+      where: { id: productId, ownerId: user.id },
       data: {
         status: newStatus,
         updatedAt: new Date(),
@@ -191,15 +206,24 @@ export const changeStatusOfProduct = async (productId: string) => {
   }
 };
 
-export const findOneProduct = async (productId: string) => {
+export const findOneProduct = async (productId: string, webinarId: string) => {
   try {
-    if (!productId) {
-      console.error('Product ID is required to find a product.');
+    if (!productId || !webinarId) {
       return null;
     }
 
-    const result = await prismaClient.product.findUnique({
-      where: { id: productId },
+    const webinar = await prismaClient.webinar.findFirst({
+      where: { id: webinarId, priceId: productId },
+      select: { presenterId: true, webinarStatus: true },
+    });
+    if (!webinar || webinar.webinarStatus === 'CANCELLED') return null;
+
+    const result = await prismaClient.product.findFirst({
+      where: {
+        id: productId,
+        ownerId: webinar.presenterId,
+        status: ProductStatusEnum.ACTIVE,
+      },
     });
 
     const product: ClientProduct | null = result
@@ -224,6 +248,9 @@ export const buyProduct = async (
   webinarId: string,
 ): Promise<{ success: boolean; message?: string }> => {
   try {
+    if (!(await hasAttendeeSession(webinarId, userId))) {
+      return { success: false, message: 'Attendee registration session is required.' };
+    }
     if (!productId || !userId || !webinarId) {
       return {
         success: false,
@@ -258,7 +285,12 @@ export const buyProduct = async (
       where: { id: productId },
     });
 
-    if (!product || product.id !== webinar.priceId) {
+    if (
+      !product ||
+      product.id !== webinar.priceId ||
+      product.ownerId !== webinar.presenterId ||
+      product.status !== ProductStatusEnum.ACTIVE
+    ) {
       return { success: false, message: 'Product not found.' };
     }
 
@@ -278,38 +310,35 @@ export const buyProduct = async (
       select: { attendedType: true },
     });
 
+    if (!existing) {
+      return { success: false, message: 'Please register for this webinar first.' };
+    }
+
     // Count each attendee once per webinar, like the real payment path.
     if (existing?.attendedType === AttendedTypeEnum.CONVERTED) {
       return { success: true, message: 'Demo purchase already recorded.' };
     }
 
-    await prismaClient.attendance.upsert({
-      where: {
-        attendeeId_webinarId: {
+    const recorded = await prismaClient.$transaction(async (tx) => {
+      const updated = await tx.attendance.updateMany({
+        where: {
           attendeeId: attendee.id,
-          webinarId: webinarId,
+          webinarId,
+          attendedType: { not: AttendedTypeEnum.CONVERTED },
         },
-      },
-      update: {
-        attendedType: AttendedTypeEnum.CONVERTED,
-        updatedAt: new Date(),
-      },
-      create: {
-        attendeeId: attendee.id,
-        webinarId: webinarId,
-        attendedType: AttendedTypeEnum.CONVERTED,
-      },
-    });
+        data: { attendedType: AttendedTypeEnum.CONVERTED, updatedAt: new Date() },
+      });
+      if (updated.count === 0) return false;
 
-    await prismaClient.product.update({
-      where: { id: productId },
-      data: {
-        totalSales: {
-          increment: 1,
-        },
-        updatedAt: new Date(),
-      },
+      await tx.product.update({
+        where: { id: productId },
+        data: { totalSales: { increment: 1 }, updatedAt: new Date() },
+      });
+      return true;
     });
+    if (!recorded) {
+      return { success: true, message: 'Demo purchase already recorded.' };
+    }
 
     await createNotification({
       userId: webinar.presenterId,
@@ -328,6 +357,10 @@ export const buyProduct = async (
 
 export const countProducts = async (ownerId: string) => {
   try {
+    const user = await getAuthenticatedAppUser();
+    if (!user || user.id !== ownerId) {
+      return { status: 401, success: false, message: 'Unauthorized', count: 0 };
+    }
     if (!ownerId) {
       console.error('Owner ID is required to fetch products.');
       return {
@@ -363,6 +396,16 @@ export const countProducts = async (ownerId: string) => {
 
 export const calculateRevenue = async (ownerId: string) => {
   try {
+    const user = await getAuthenticatedAppUser();
+    if (!user || user.id !== ownerId) {
+      return {
+        status: 401,
+        success: false,
+        message: 'Unauthorized',
+        revenue: '$0.00',
+        totalProducts: 0,
+      };
+    }
     if (!ownerId) {
       return {
         status: 400,
@@ -441,26 +484,21 @@ export const calculateRevenue = async (ownerId: string) => {
 
 export const deleteProduct = async (id: string) => {
   try {
-    const result = await prismaClient.product.delete({
-      where: {
-        id: id,
-      },
-    });
+    const user = await getAuthenticatedAppUser();
+    if (!user) return { status: 401, success: false, message: 'Unauthorized' };
 
-    const product: ClientProduct | null = result
-      ? {
-          ...result,
-          price: Number(result.price),
-          createdAt: result.createdAt.toISOString(),
-          updatedAt: result.updatedAt.toISOString(),
-        }
-      : null;
+    const result = await prismaClient.product.deleteMany({
+      where: { id, ownerId: user.id },
+    });
+    if (result.count === 0) {
+      return { status: 404, success: false, message: 'Product not found.' };
+    }
 
     return {
       status: 200,
       success: true,
       message: 'Product deleted successfully',
-      data: product,
+      data: null,
     };
   } catch (error: unknown) {
     console.error('Error deleting product status:', error);

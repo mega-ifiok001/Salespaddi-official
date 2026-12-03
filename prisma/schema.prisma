@@ -84,13 +84,15 @@ model Webinar {
 
 model Attendee {
   id         String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  email      String         @unique
+  email      String
   name       String         @db.VarChar(100)
   callStatus CallStatusEnum @default(PENDING)
   createdAt  DateTime       @default(now())
   updatedAt  DateTime       @updatedAt
   Attendance Attendance[]
   Webinar    Webinar[]
+
+  @@index([email])
 }
 
 model Attendance {

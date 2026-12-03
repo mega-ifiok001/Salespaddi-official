@@ -6,7 +6,8 @@ import { onAuthenticateUser } from './auth';
 import { prismaClient } from '@/lib/prismaClient';
 import { CtaTypeEnum } from '@prisma/client';
 import { revalidatePath } from 'next/cache';
-import { createNotification } from './notifications';
+import { createNotification } from '@/lib/notifications';
+import { getAuthenticatedAppUser } from '@/lib/serverAuth';
 
 type WebinarData = {
   title: string;
@@ -47,7 +48,7 @@ function combineDateTime(
 export const createWebinar = async (formData: WebinarFormState) => {
   try {
     const user = await onAuthenticateUser();
-    if (!user) {
+    if (!user?.user?.id) {
       return { status: 401, message: 'Unauthorized' };
     }
 
@@ -57,7 +58,7 @@ export const createWebinar = async (formData: WebinarFormState) => {
     // }
     
 
-    const presenterId = user.user?.id;
+    const presenterId = user.user.id;
     console.log('Form Data', formData, presenterId);
 
     if (formData.cta.ctaType === 'BOOK_A_CALL') {
@@ -164,15 +165,15 @@ export const updateWebinar = async (
 ) => {
   try {
     const user = await onAuthenticateUser();
-    if (!user) {
+    if (!user?.user?.id) {
       return { status: 401, message: 'Unauthorized' };
     }
 
-    if (!user.user?.subscription) {
+    if (!user.user.subscription) {
       return { status: 402, message: 'Subscription Required' };
     }
 
-    const presenterId = user.user?.id;
+    const presenterId = user.user.id;
     console.log('Update Form Data', formData, presenterId, webinarId);
 
     const existingWebinar = await prismaClient.webinar.findUnique({
@@ -303,6 +304,9 @@ export const getWebinarByPresenterId = async (
   webinarStatus?: string,
 ) => {
   try {
+    const user = await getAuthenticatedAppUser();
+    if (!user || user.id !== presenterId) return [];
+
     let statusFilter: WebinarStatusEnum | undefined;
 
     switch (webinarStatus) {
@@ -340,7 +344,7 @@ export const getWebinarByPresenterId = async (
 
 export async function getWebinarById(webinarId: string) {
   try {
-    const webinar = prismaClient.webinar.findUnique({
+    const webinar = await prismaClient.webinar.findUnique({
       where: {
         id: webinarId,
       },
@@ -350,7 +354,6 @@ export async function getWebinarById(webinarId: string) {
             id: true,
             name: true,
             profileImage: true,
-            stripeConnectId: true,
             email: true,
           },
         },
@@ -369,19 +372,53 @@ export async function changeWebinarStatus(
   status: WebinarStatusEnum,
 ) {
   try {
-    const webinar = await prismaClient.webinar.update({
-      where: {
-        id: webinarId,
-      },
-      data: {
-        webinarStatus: status,
-      },
+    const webinar = await prismaClient.webinar.findUnique({
+      where: { id: webinarId },
+      select: { id: true, presenterId: true, startTime: true, webinarStatus: true },
     });
+    if (!webinar) {
+      return { status: 404, success: false, message: 'Webinar not found' };
+    }
+
+    // The public countdown may move a scheduled event into its waiting room,
+    // but only after its scheduled start time. Starting/ending remains host-only.
+    if (status === WebinarStatusEnum.WAITING_ROOM) {
+      if (
+        webinar.webinarStatus !== WebinarStatusEnum.SCHEDULED ||
+        webinar.startTime > new Date()
+      ) {
+        return { status: 409, success: false, message: 'Webinar is not ready for the waiting room' };
+      }
+    } else {
+      const user = await getAuthenticatedAppUser();
+      if (!user || user.id !== webinar.presenterId) {
+        return { status: 403, success: false, message: 'Only the host can change this webinar status' };
+      }
+
+      const validTransition =
+        (status === WebinarStatusEnum.LIVE && webinar.webinarStatus === WebinarStatusEnum.WAITING_ROOM) ||
+        (status === WebinarStatusEnum.ENDED && webinar.webinarStatus === WebinarStatusEnum.LIVE) ||
+        (status === WebinarStatusEnum.CANCELLED &&
+          (webinar.webinarStatus === WebinarStatusEnum.SCHEDULED ||
+            webinar.webinarStatus === WebinarStatusEnum.WAITING_ROOM));
+      if (!validTransition) {
+        return { status: 409, success: false, message: 'Invalid webinar status transition' };
+      }
+    }
+
+    const updated = await prismaClient.webinar.updateMany({
+      where: { id: webinarId, webinarStatus: webinar.webinarStatus },
+      data: { webinarStatus: status },
+    });
+    if (updated.count !== 1) {
+      return { status: 409, success: false, message: 'Webinar status changed; refresh and try again' };
+    }
+    const result = await prismaClient.webinar.findUnique({ where: { id: webinarId } });
     return {
       status: 200,
       success: true,
       message: 'Webinar status updated successfully',
-      data: webinar,
+      data: result,
     };
   } catch (error) {
     console.error('Error updating webinar status:', error);
@@ -395,16 +432,21 @@ export async function changeWebinarStatus(
 
 export const deleteWebinar = async (webinarId: string) => {
   try {
-    const webinar = await prismaClient.webinar.delete({
-      where: {
-        id: webinarId,
-      },
+    const user = await getAuthenticatedAppUser();
+    if (!user) {
+      return { status: 401, success: false, message: 'Unauthorized' };
+    }
+    const webinar = await prismaClient.webinar.deleteMany({
+      where: { id: webinarId, presenterId: user.id },
     });
+    if (webinar.count === 0) {
+      return { status: 404, success: false, message: 'Webinar not found' };
+    }
     return {
       status: 200,
       success: true,
       message: 'Webinar deleted successfully',
-      data: webinar,
+      data: null,
     };
   } catch (error) {
     console.error('Error deleting webinar status:', error);
@@ -418,6 +460,10 @@ export const deleteWebinar = async (webinarId: string) => {
 
 export const countWebinars = async (presenterId: string) => {
   try {
+    const user = await getAuthenticatedAppUser();
+    if (!user || user.id !== presenterId) {
+      return { status: 401, success: false, message: 'Unauthorized', count: 0 };
+    }
     const count = await prismaClient.webinar.count({
       where: {
         presenterId: presenterId,

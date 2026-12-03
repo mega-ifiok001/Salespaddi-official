@@ -4,15 +4,6 @@ const nextConfig: NextConfig = {
   compiler: {
     removeConsole: process.env.NODE_ENV === 'production',
   },
-  experimental: {
-    serverActions: {
-      allowedOrigins: [
-        'ubiquitous-computing-machine-jj5rvvgrw555fj5q7-3000.app.github.dev',
-        'http://localhost:3000',
-        "https://salespaddi-official.vercel.app/"
-      ],
-    },
-  },
   images: {
     domains: [
       'i.pinimg.com',
